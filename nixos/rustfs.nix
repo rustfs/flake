@@ -26,7 +26,7 @@ let
     let
       parts = builtins.match "(:|0[.]0[.]0[.]0:|127[.]0[.]0[.]1:)([0-9]+)" address;
     in
-      if parts == null then null else "http://127.0.0.1:" + builtins.elemAt parts 1;
+    if parts == null then null else "http://127.0.0.1:" + builtins.elemAt parts 1;
   localData = localOrigin cfg.address;
   localConsole = localOrigin cfg.consoleAddress;
 
