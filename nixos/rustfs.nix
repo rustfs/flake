@@ -20,6 +20,15 @@
 
 let
   cfg = config.services.rustfs;
+  # Reverse proxies and TLS deployments can supply their public origins via
+  # extraEnvironmentVariables. Never hand a wildcard address to the browser.
+  localOrigin = address:
+    let
+      parts = builtins.match "(:|0[.]0[.]0[.]0:|127[.]0[.]0[.]1:)([0-9]+)" address;
+    in
+      if parts == null then null else "http://127.0.0.1:" + builtins.elemAt parts 1;
+  localData = localOrigin cfg.address;
+  localConsole = localOrigin cfg.consoleAddress;
 
   # A literal, so it carries 'nodes' itself: the submodule's defaults never reach it.
   pools =
@@ -289,8 +298,12 @@ in
 
     consoleAddress = lib.mkOption {
       type = lib.types.str;
-      default = ":9001";
-      description = "Network address for the management console (e.g., :9001).";
+      default =
+        if cfg.consoleEnable then ":9001"
+        else if lib.hasSuffix ":9001" cfg.address then "127.0.0.1:9002"
+        else "127.0.0.1:9001";
+      defaultText = lib.literalExpression "A separate management address, on loopback when headless";
+      description = "Management listener address. Defaults to loopback when the Console UI is disabled.";
     };
 
     logLevel = lib.mkOption {
@@ -392,12 +405,18 @@ in
       environment = {
         RUSTFS_VOLUMES = volumesStr;
         RUSTFS_ADDRESS = cfg.address;
+        RUSTFS_ADMIN_LEGACY_ON_S3 = "false";
         RUSTFS_CONSOLE_ENABLE = lib.boolToString cfg.consoleEnable;
         RUSTFS_CONSOLE_ADDRESS = cfg.consoleAddress;
         RUST_LOG = cfg.logLevel;
         # Use %d to reference the credentials directory set by LoadCredential
         RUSTFS_ACCESS_KEY_FILE = "%d/access-key";
         RUSTFS_SECRET_KEY_FILE = "%d/secret-key";
+      }
+      // lib.optionalAttrs (cfg.consoleEnable && localData != null && localConsole != null) {
+        RUSTFS_CONSOLE_S3_ENDPOINT = localData;
+        RUSTFS_CONSOLE_STS_ENDPOINT = localData;
+        RUSTFS_CORS_ALLOWED_ORIGINS = localConsole;
       }
       // lib.optionalAttrs (cfg.logDirectory != null) {
         RUSTFS_OBS_LOG_DIRECTORY = cfg.logDirectory;
